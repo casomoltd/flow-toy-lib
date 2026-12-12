@@ -1,0 +1,67 @@
+# npm's trusted publisher names this one file, so it holds both publishes.
+# Each only stages a version: a maintainer approves it on npmjs.com with 2FA.
+name: Publish to npm
+
+on:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  prerelease:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the version counts commits since the last tag
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm test
+      - run: npm version --no-git-tag-version "$(node scripts/prerelease-version.mjs)"
+      - run: npm stage publish --tag dev
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes the version tag
+      id-token: write # npm trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Before staging, since a staged version can't be staged again on a rerun.
+      - name: Check the release can be tagged
+        run: |
+          TAG="v$(node -p 'require("./package.json").version')"
+          if ! git rev-parse --verify --quiet "HEAD^2"; then
+            echo "main takes a merge commit from dev, and this isn't one."
+            exit 1
+          fi
+          if git rev-parse --verify --quiet "refs/tags/$TAG"; then
+            echo "$TAG is already tagged: bump the version on dev first."
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm test
+      - run: npm stage publish
+      # Tags the dev commit this merge released, not the merge itself: dev never
+      # holds the merge commit, so its git describe couldn't see a tag there.
+      - name: Tag the release
+        run: |
+          git tag "$TAG" "HEAD^2"
+          git push origin "refs/tags/$TAG"
