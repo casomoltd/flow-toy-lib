@@ -1,0 +1,31 @@
+name: Claude
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  reply:
+    # Anyone can comment on a public repo. The action itself refuses a commenter
+    # without write access, before it calls Claude.
+    if: contains(github.event.comment.body, '@claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Claude comments as its GitHub App, but its git push uses this token until
+    # https://github.com/anthropics/claude-code-action/issues/1721 is fixed.
+    permissions:
+      contents: write
+      id-token: write # signs in to Claude and to its GitHub App, with no secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          # Identifiers, not credentials: the federation rule decides who may use them.
+          anthropic_federation_rule_id: fdrl_0113GS8V9Ps9LEMmx1mZdXHq
+          anthropic_organization_id: c83916fe-7c3d-4d1f-b014-82f278e73dbd
+          anthropic_service_account_id: svac_01URb176MfmPXeDPKRbjPWQJ
+          anthropic_workspace_id: wrkspc_01WBfjQq4CbYxoArCAutvw2o
+          claude_args: --model claude-sonnet-5-5 --max-turns 20
