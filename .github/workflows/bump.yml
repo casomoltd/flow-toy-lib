@@ -1,0 +1,44 @@
+# Opens the PR that bumps the version on dev. A maintainer starts it by hand,
+# approves the PR's checks to run (GitHub holds them on a PR a workflow opened)
+# and merges it, then merges dev into main, where publish.yml releases it.
+name: Bump version
+
+on:
+  workflow_dispatch:
+    inputs:
+      level:
+        description: Which part of the version to bump
+        type: choice
+        options: [patch, minor]
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # pushes the bump branch
+      pull-requests: write # opens the PR
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LEVEL: ${{ inputs.level }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Open the bump PR
+        run: |
+          VERSION="$(npm version --no-git-tag-version "$LEVEL")"
+          BRANCH="bump-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "chore: bump to $VERSION"
+          git push origin "$BRANCH"
+          gh pr create --base dev --head "$BRANCH" \
+            --title "chore: bump to $VERSION" --body "Version bump for the next release."
