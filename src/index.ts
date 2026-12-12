@@ -2,3 +2,8 @@
 export function greeting(name: string): string {
   return `Hello, ${name}, from the toy library.`;
 }
+
+/** The parting line, the counterpart to {@link greeting}. */
+export function farewell(name: string): string {
+  return `Goodbye, ${name}, from the toy library.`;
+}
