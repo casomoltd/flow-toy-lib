@@ -1,6 +1,6 @@
 {
   "name": "@casomoltd/flow-toy-lib",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Toy library used to test a release flow. Not for use.",
   "type": "module",
   "main": "dist/index.js",
