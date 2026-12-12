@@ -14,9 +14,10 @@ jobs:
     if: contains(github.event.comment.body, '@claude')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Claude pushes and comments as the Claude GitHub App, not with this token.
+    # Claude comments as its GitHub App, but its git push uses this token until
+    # https://github.com/anthropics/claude-code-action/issues/1721 is fixed.
     permissions:
-      contents: read
+      contents: write
       id-token: write # signs in to Claude and to its GitHub App, with no secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,4 +28,4 @@ jobs:
           anthropic_organization_id: c83916fe-7c3d-4d1f-b014-82f278e73dbd
           anthropic_service_account_id: svac_01URb176MfmPXeDPKRbjPWQJ
           anthropic_workspace_id: wrkspc_01WBfjQq4CbYxoArCAutvw2o
-          claude_args: --max-turns 10
+          claude_args: --model claude-sonnet-5-5 --max-turns 20
