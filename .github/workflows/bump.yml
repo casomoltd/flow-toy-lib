@@ -1,15 +1,14 @@
-# Opens the PR that bumps the version on dev. A maintainer starts it by hand,
-# approves the PR's checks to run (GitHub holds them on a PR a workflow opened)
-# and merges it, then merges dev into main, where publish.yml releases it.
+# Opens a release's two PRs for a repo that integrates on dev and releases from
+# main: the version bump into dev, and dev into main. A maintainer starts it
+# from the calling repo, merges the bump, then merges the release.
 name: Bump version
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       level:
-        description: Which part of the version to bump
-        type: choice
-        options: [patch, minor]
+        description: Which part of the version to bump, patch or minor
+        type: string
         required: true
 
 permissions:
@@ -20,25 +19,43 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # pushes the bump branch
-      pull-requests: write # opens the PR
+      pull-requests: write # opens the PRs
     env:
       GH_TOKEN: ${{ github.token }}
       LEVEL: ${{ inputs.level }}
     steps:
+      - name: Check the level
+        run: |
+          case "$LEVEL" in
+            patch|minor) ;;
+            *) echo "::error::The level is patch or minor, not '$LEVEL'."; exit 1 ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Open the bump PR
+      - name: Commit the bump on its own branch
         run: |
           VERSION="$(npm version --no-git-tag-version "$LEVEL")"
-          BRANCH="bump-$VERSION"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$BRANCH"
+          git switch -c "bump-$VERSION"
           git commit -am "chore: bump to $VERSION"
-          git push origin "$BRANCH"
-          gh pr create --base dev --head "$BRANCH" \
-            --title "chore: bump to $VERSION" --body "Version bump for the next release."
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      # Opened before the bump is pushed: GitHub refuses it when dev holds
+      # nothing main lacks, and then there is nothing to bump for.
+      - name: Open the release PR
+        run: |
+          OPEN="$(gh pr list --base main --head dev --state open --json number --jq length)"
+          if [ "$OPEN" = 0 ]; then
+            gh pr create --base main --head dev --title "Release $VERSION" \
+              --body "Merge the $VERSION bump into dev first. This PR then holds it, and merging this one releases it."
+          fi
+      - name: Open the bump PR
+        run: |
+          git push origin "bump-$VERSION"
+          gh pr create --base dev --head "bump-$VERSION" \
+            --title "chore: bump to $VERSION" \
+            --body "The version bump for the next release. Merge it before the dev into main PR."

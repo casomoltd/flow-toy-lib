@@ -1,16 +1,33 @@
+# Answers a comment that says @claude, for a repo that calls this workflow from
+# its own issue_comment and pull_request_review_comment events. The first covers
+# an issue and a PR's conversation, the second a line of its diff.
 name: Claude
 
 on:
-  issue_comment:
-    types: [created]
+  workflow_call:
+    # Identifiers, not credentials: the Console's federation rule decides which
+    # repo and event may use them.
+    inputs:
+      federation-rule-id:
+        type: string
+        required: true
+      organization-id:
+        type: string
+        required: true
+      service-account-id:
+        type: string
+        required: true
+      workspace-id:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   reply:
-    # Anyone can comment on a public repo. The action itself refuses a commenter
-    # without write access, before it calls Claude.
+    # The action itself refuses a commenter without write access, before it
+    # calls Claude.
     if: contains(github.event.comment.body, '@claude')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -20,12 +37,24 @@ jobs:
       contents: write
       id-token: write # signs in to Claude and to its GitHub App, with no secret
     steps:
+      # Rehearsal only: how GitHub describes this run to the Console, which its
+      # sign-in rule matches. The token itself is never printed.
+      - name: Print the run's claims
+        run: |
+          node -e '
+            const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL + "&audience=rehearsal";
+            const headers = {Authorization: "Bearer " + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN};
+            fetch(url, {headers}).then((r) => r.json()).then(({value}) => {
+              const claims = JSON.parse(Buffer.from(value.split(".")[1], "base64url"));
+              for (const name of ["sub", "event_name", "ref", "repository", "workflow_ref", "job_workflow_ref"]) {
+                console.log(name + ": " + claims[name]);
+              }
+            });'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
-          # Identifiers, not credentials: the federation rule decides who may use them.
-          anthropic_federation_rule_id: fdrl_0113GS8V9Ps9LEMmx1mZdXHq
-          anthropic_organization_id: c83916fe-7c3d-4d1f-b014-82f278e73dbd
-          anthropic_service_account_id: svac_01URb176MfmPXeDPKRbjPWQJ
-          anthropic_workspace_id: wrkspc_01WBfjQq4CbYxoArCAutvw2o
+          anthropic_federation_rule_id: ${{ inputs.federation-rule-id }}
+          anthropic_organization_id: ${{ inputs.organization-id }}
+          anthropic_service_account_id: ${{ inputs.service-account-id }}
+          anthropic_workspace_id: ${{ inputs.workspace-id }}
           claude_args: --model claude-sonnet-5-5 --max-turns 20
