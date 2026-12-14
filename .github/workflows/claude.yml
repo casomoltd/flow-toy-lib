@@ -31,26 +31,25 @@ jobs:
     if: contains(github.event.comment.body, '@claude')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Claude comments as its GitHub App, but its git push uses this token until
-    # https://github.com/anthropics/claude-code-action/issues/1721 is fixed.
     permissions:
-      contents: write
+      contents: read # fetches the branch; the push is the Claude app's own
       id-token: write # signs in to Claude and to its GitHub App, with no secret
     steps:
-      # Rehearsal only: how GitHub describes this run to the Console, which its
-      # sign-in rule matches. The token itself is never printed.
-      - name: Print the run's claims
-        run: |
-          node -e '
-            const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL + "&audience=rehearsal";
-            const headers = {Authorization: "Bearer " + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN};
-            fetch(url, {headers}).then((r) => r.json()).then(({value}) => {
-              const claims = JSON.parse(Buffer.from(value.split(".")[1], "base64url"));
-              for (const name of ["sub", "event_name", "ref", "repository", "workflow_ref", "job_workflow_ref"]) {
-                console.log(name + ": " + claims[name]);
-              }
-            });'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The action fetches with the checkout's token, then removes it and pushes as
+      # its app, so the checks on its commits start by themselves. It can't find the
+      # token where this checkout keeps it, so this puts it where the action looks.
+      # Drop this, and persist-credentials above, once
+      # https://github.com/anthropics/claude-code-action/issues/1721 is fixed.
+      - name: Give the action a token it can remove
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          BASIC="$(printf 'x-access-token:%s' "$TOKEN" | base64 --wrap=0)"
+          echo "::add-mask::$BASIC"
+          git config "http.$GITHUB_SERVER_URL/.extraheader" "AUTHORIZATION: basic $BASIC"
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           anthropic_federation_rule_id: ${{ inputs.federation-rule-id }}
